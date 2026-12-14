@@ -181,6 +181,13 @@ main{padding:14px 12px calc(92px + env(safe-area-inset-bottom))}
 .hubi{min-height:76px;padding:12px}
 .swh{display:block}
 }
+body.locked .tabs,body.locked .bnav,body.locked header .icon{display:none!important}
+.auth{max-width:460px;margin-inline:auto}
+.auth label{display:block;margin-top:12px;font-weight:600}
+.auth input[type=text],.auth input[type=email],.auth input[type=password]{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-top:6px}
+.auth label.chk{font-weight:400;display:flex;gap:8px;align-items:flex-start}
+.auth form .btn[type=submit]{margin-top:16px;width:100%}
+#acct details{margin-top:12px}#acct summary{cursor:pointer;font-weight:600}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -194,6 +201,7 @@ main{padding:14px 12px calc(92px + env(safe-area-inset-bottom))}
 </div></header>
 <main id="view"></main>
 <nav class="bnav" aria-label="التنقل السريع"><a href="#home" data-b="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>الرئيسية</a><a href="#learn" data-b="learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg>الدروس</a><a href="#practice" data-b="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>التدريب</a><a href="#exam" data-b="exam"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2"/><path d="M9 2h6"/></svg>الاختبارات</a><a href="#more" data-b="more"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>المزيد</a></nav>
+<script src="config.js"></script>
 <script>
 {
 const MODS=[
@@ -1381,12 +1389,160 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 
 /* ---------- state ---------- */
 const KEY='uaeTaxPlat.v1';
+/* ---------- الحسابات ---------- */
+const AUTH=!(window.claude&&window.claude.use);
+const CL=(typeof window.TAX_CLOUD==='object'&&window.TAX_CLOUD&&/^https:\/\/[^\s/]+/.test(window.TAX_CLOUD.url||'')&&window.TAX_CLOUD.anonKey)?{url:String(window.TAX_CLOUD.url).replace(/\/+$/,''),key:String(window.TAX_CLOUD.anonKey)}:null;
+const ITER=120000;
+let ME=null,SK=KEY;
+function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function lsSet(k,v){try{localStorage.setItem(k,v);return true;}catch(e){return false;}}
+function lsDel(k){try{localStorage.removeItem(k);}catch(e){}}
+function jget(k,d){try{const v=JSON.parse(lsGet(k)||'null');return v==null?d:v;}catch(e){return d;}}
+function users(){const u=jget(KEY+'.users',{});return u&&typeof u==='object'&&!Array.isArray(u)?u:{};}
+function normU(u){return String(u||'').trim().toLowerCase();}
+function hex(b){return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');}
+function unhex(h){const a=new Uint8Array(h.length/2);for(let i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a;}
+function rnd(n){const a=new Uint8Array(n);if(globalThis.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else for(let i=0;i<n;i++)a[i]=Math.floor(Math.random()*256);return a;}
+/* SHA-256 و PBKDF2 بالجافاسكربت لو المتصفح ما فيهوش Web Crypto (زي فتح الملف من الجهاز في بعض المتصفحات) */
+const SHK=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+const SHW=new Uint32Array(64);
+function shaBlock(H,b,o){const W=SHW;for(let i=0;i<16;i++)W[i]=(b[o+i*4]<<24)|(b[o+i*4+1]<<16)|(b[o+i*4+2]<<8)|b[o+i*4+3];
+ for(let i=16;i<64;i++){const x=W[i-15],y=W[i-2];W[i]=(((x>>>7|x<<25)^(x>>>18|x<<14)^(x>>>3))+W[i-7]+((y>>>17|y<<15)^(y>>>19|y<<13)^(y>>>10))+W[i-16])|0;}
+ let a=H[0],c=H[1],d=H[2],e=H[3],f=H[4],g=H[5],h=H[6],k=H[7];
+ for(let i=0;i<64;i++){const t1=(k+((f>>>6|f<<26)^(f>>>11|f<<21)^(f>>>25|f<<7))+((f&g)^(~f&h))+SHK[i]+W[i])|0,t2=(((a>>>2|a<<30)^(a>>>13|a<<19)^(a>>>22|a<<10))+((a&c)^(a&d)^(c&d)))|0;k=h;h=g;g=f;f=(e+t1)|0;e=d;d=c;c=a;a=(t1+t2)|0;}
+ H[0]=(H[0]+a)|0;H[1]=(H[1]+c)|0;H[2]=(H[2]+d)|0;H[3]=(H[3]+e)|0;H[4]=(H[4]+f)|0;H[5]=(H[5]+g)|0;H[6]=(H[6]+h)|0;H[7]=(H[7]+k)|0;}
+const SH0=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+function shaFrom(H0,pre,msg){/* pre = عدد البايتات اللي اتعالجت قبل كده (مضاعفات 64) */const H=new Uint32Array(H0),L=pre+msg.length,n=Math.ceil((msg.length+9)/64)*64,b=new Uint8Array(n);b.set(msg);b[msg.length]=0x80;const bits=L*8;b[n-4]=bits>>>24;b[n-3]=bits>>>16;b[n-2]=bits>>>8;b[n-1]=bits;b[n-5]=Math.floor(bits/4294967296);for(let o=0;o<n;o+=64)shaBlock(H,b,o);const out=new Uint8Array(32);for(let i=0;i<8;i++){out[i*4]=H[i]>>>24;out[i*4+1]=H[i]>>>16;out[i*4+2]=H[i]>>>8;out[i*4+3]=H[i];}return out;}
+function sha256(m){return shaFrom(SH0,0,m);}
+function pbkdf2js(pw,salt,iter){let key=pw;if(key.length>64)key=sha256(key);const ip=new Uint8Array(64),op=new Uint8Array(64);ip.set(key);op.set(key);for(let i=0;i<64;i++){ip[i]^=0x36;op[i]^=0x5c;}
+ const Hi=new Uint32Array(SH0),Ho=new Uint32Array(SH0);shaBlock(Hi,ip,0);shaBlock(Ho,op,0);
+ const mac=m=>shaFrom(Ho,64,shaFrom(Hi,64,m));
+ const s1=new Uint8Array(salt.length+4);s1.set(salt);s1[salt.length+3]=1;let u=mac(s1);const t=u.slice();for(let i=1;i<iter;i++){u=mac(u);for(let j=0;j<32;j++)t[j]^=u[j];}return t;}
+async function pwHash(pw,saltHex,iter){const p=new TextEncoder().encode(pw),s=unhex(saltHex);
+ try{if(globalThis.crypto&&crypto.subtle){const k=await crypto.subtle.importKey('raw',p,'PBKDF2',false,['deriveBits']);return hex(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:s,iterations:iter},k,256)));}}catch(e){}
+ return hex(pbkdf2js(p,s,iter));}
+function same(a,b){if(a.length!==b.length)return false;let r=0;for(let i=0;i<a.length;i++)r|=a.charCodeAt(i)^b.charCodeAt(i);return r===0;}
+function legacyHas(){const r=jget(KEY,null);return !!(r&&r.q&&Object.keys(r.q).length);}
+if(AUTH){const m=jget(KEY+'.me',null);if(m&&m.k&&(m.kind==='local'?users()[m.k.slice(2)]:m.kind==='cloud'&&CL)){ME=m;SK=KEY+'.p.'+m.k;}}
+
+/* cloud-start */
+function cloudTok(){return jget(KEY+'.cloud',null);}
+let cloudMsg='',cloudT=null,cloudBusy=false;
+async function sb(path,o,tok){o=o||{};const h={'apikey':CL.key,'Content-Type':'application/json'};if(tok)h.Authorization='Bearer '+tok;if(o.prefer)h.Prefer=o.prefer;
+ const r=await fetch(CL.url+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined});
+ let j=null;try{j=await r.json();}catch(e){}
+ if(!r.ok){const e=new Error(String((j&&(j.msg||j.error_description||j.message||j.error))||('HTTP '+r.status)));e.status=r.status;throw e;}return j;}
+function cloudSave(j){const t={at:j.access_token,rt:j.refresh_token,exp:Date.now()+((+j.expires_in||3600)*1000),uid:j.user&&j.user.id,email:j.user&&j.user.email};lsSet(KEY+'.cloud',JSON.stringify(t));return t;}
+async function cloudToken(){let t=cloudTok();if(!t||!t.rt||!t.uid){const e=new Error('relogin');e.status=401;throw e;}if(!t.at||t.exp-Date.now()<60000){const j=await sb('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:t.rt}});t=cloudSave(j);}return t;}
+async function cloudPull(){const t=await cloudToken();const rows=await sb('/rest/v1/progress?select=data,updated_at&user_id=eq.'+encodeURIComponent(t.uid),{},t.at);const r=rows&&rows[0]&&rows[0].data;return r&&r.q&&typeof r.q==='object'?r:null;}
+async function cloudPush(){const t=await cloudToken();await sb('/rest/v1/progress?on_conflict=user_id',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:{user_id:t.uid,data:S,updated_at:new Date().toISOString()}},t.at);}
+function cloudSoon(){if(!(ME&&ME.kind==='cloud'))return;clearTimeout(cloudT);cloudT=setTimeout(()=>cloudSync(false),2000);}
+async function cloudSync(pull){
+  if(!(ME&&ME.kind==='cloud'&&CL)||cloudBusy)return;
+  if(typeof navigator!=='undefined'&&navigator.onLine===false){cloudMsg='بدون إنترنت، هيتزامن لما النت يرجع';whoDraw();return;}
+  cloudBusy=true;
+  try{
+    if(pull){const r=await cloudPull();if(r&&(r.t||0)>(S.t||0)){S=r;lsSet(SK,JSON.stringify(S));cloudBusy=false;cloudMsg='متزامن';render();return 'pulled';}}
+    await cloudPush();cloudMsg='متزامن';cloudBusy=false;whoDraw();return 'pushed';
+  }catch(e){cloudMsg=(e.status===401||e.status===403||(e.status===400&&/token|refresh/i.test(e.message)))?'سجّل دخول تاني علشان المزامنة':'المزامنة ما نجحتش، والتقدم محفوظ على الجهاز';cloudBusy=false;whoDraw();return 'error';}
+}
+async function cloudAuth(up,em,p){
+  if(up){const j=await sb('/auth/v1/signup',{method:'POST',body:{email:em,password:p}});if(!j||!j.access_token)return {confirm:true};cloudSave(j);}
+  else{const j=await sb('/auth/v1/token?grant_type=password',{method:'POST',body:{email:em,password:p}});cloudSave(j);}
+  const t=cloudTok();return {me:{k:'c:'+t.uid,kind:'cloud',name:t.email||em}};
+}
+/* cloud-end */
+let au={mode:'in',cloud:false,err:'',info:'',busy:false};
+async function localSignup(name,p,p2,mig){
+  const k=normU(name);
+  if(!/^[^\s:]{3,30}$/.test(k))return {err:'اسم المستخدم من 3 لـ 30 حرف أو رقم، من غير مسافات.'};
+  if(p.length<6)return {err:'الباسورد لازم يبقى 6 حروف أو أكتر.'};
+  if(p!==p2)return {err:'الباسوردين مش زي بعض.'};
+  const us=users();if(us[k])return {err:'الاسم ده متسجل على الجهاز ده. اختار اسم تاني، أو ادخل بيه.'};
+  const salt=hex(rnd(16)),h=await pwHash(p,salt,ITER);
+  us[k]={n:String(name).trim(),s:salt,h:h,i:ITER,c:Date.now()};
+  if(!lsSet(KEY+'.users',JSON.stringify(us)))return {err:'المتصفح مش سامح بالحفظ على الجهاز ده.'};
+  if(mig&&legacyHas()){const sk=KEY+'.p.l:'+k;lsSet(sk,lsGet(KEY));['.theme','.fs'].forEach(x=>{const v=lsGet(KEY+x);if(v!=null)lsSet(sk+x,v);});lsDel(KEY);}
+  return {me:{k:'l:'+k,kind:'local',name:us[k].n}};
+}
+async function localSignin(name,p){
+  const k=normU(name),r=users()[k];
+  const h=r?await pwHash(p,r.s,r.i||ITER):await pwHash(p,'00',ITER);
+  if(!r||!same(h,r.h))return {err:'اسم المستخدم أو الباسورد غلط.'};
+  return {me:{k:'l:'+k,kind:'local',name:r.n||k}};
+}
+function enter(me){lsSet(KEY+'.me',JSON.stringify(me));if(typeof location.reload==='function'){location.hash='#home';location.reload();}}
+function authDraw(keep){render();const i=$('#auU');if(i&&keep)i.value=keep;}
+async function doAuth(){
+  if(au.busy)return;const g=id=>{const e=$(id);return e?e.value:'';};const u=g('#auU'),p=g('#auP'),p2=g('#auP2'),up=au.mode==='up';
+  au.err='';au.info='';
+  if(au.cloud&&CL){
+    const em=u.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){au.err='اكتب إيميل صحيح.';return authDraw(u);}
+    if(p.length<6){au.err='الباسورد لازم يبقى 6 حروف أو أكتر.';return authDraw(u);}
+    if(up&&p!==p2){au.err='الباسوردين مش زي بعض.';return authDraw(u);}
+    au.busy=true;authDraw(em);
+    try{const r=await cloudAuth(up,em,p);au.busy=false;if(r.confirm){au.mode='in';au.info='اتعمل الحساب. افتح الإيميل اللي وصلك وأكد الحساب، وبعدين ادخل.';return authDraw(em);}enter(r.me);}
+    catch(e){au.busy=false;au.err=(typeof navigator!=='undefined'&&navigator.onLine===false)?'الحساب السحابي محتاج إنترنت أول مرة تدخل بيه.':(e.status>=400&&e.status<500)?(up?'ما قدرتش أعمل الحساب. ممكن الإيميل متسجل قبل كده.':'الإيميل أو الباسورد غلط، أو الحساب لسه ما اتأكدش من الإيميل.'):'السيرفر ما ردش، جرب تاني.';authDraw(em);}
+    return;
+  }
+  const migE=$('#auMig'),mig=migE?migE.checked:false;
+  au.busy=true;authDraw(u);
+  const r=up?await localSignup(u,p,p2,mig):await localSignin(u,p);
+  au.busy=false;if(r.err){au.err=r.err;return authDraw(u);}enter(r.me);
+}
+function vAuth(){
+  const up=au.mode==='up',cl=au.cloud&&CL,us=users(),names=Object.keys(us);
+  const sb2=(a,k,l,on)=>'<button type="button" class="btn" data-act="'+a+'" data-k="'+k+'" aria-pressed="'+(on?'true':'false')+'">'+l+'</button>';
+  let h='<section class="card auth"><h1>منصة الوكيل الضريبي</h1><p class="muted">كل واحد يدخل باسمه، وتقدمه يتحفظ لوحده.</p>';
+  if(CL)h+='<div class="seg" role="group" aria-label="نوع الحساب">'+sb2('auCloud','0','على الجهاز ده',!cl)+sb2('auCloud','1','حساب سحابي',cl)+'</div>';
+  h+='<div class="seg" role="group" aria-label="دخول أو حساب جديد">'+sb2('auMode','in','دخول',!up)+sb2('auMode','up','حساب جديد',up)+'</div>';
+  h+='<form id="authF" novalidate><label for="auU">'+(cl?'الإيميل':'اسم المستخدم')+'</label><input id="auU" '+(cl?'type="email" inputmode="email" autocomplete="email"':'type="text" autocomplete="username" autocapitalize="none" spellcheck="false"')+'>';
+  h+='<label for="auP">الباسورد</label><input id="auP" type="password" autocomplete="'+(up?'new-password':'current-password')+'">';
+  if(up)h+='<label for="auP2">اكتب الباسورد تاني</label><input id="auP2" type="password" autocomplete="new-password">';
+  if(up&&!cl&&legacyHas())h+='<label class="chk"><input type="checkbox" id="auMig" checked> ضيف التقدم الموجود على الجهاز ده للحساب الجديد</label>';
+  if(au.err)h+='<p class="bdt" role="alert">'+esc(au.err)+'</p>';
+  if(au.info)h+='<p class="okt" role="status">'+esc(au.info)+'</p>';
+  h+='<button class="btn" type="submit"'+(au.busy?' disabled':'')+'>'+(au.busy?'لحظة…':up?'اعمل الحساب':'ادخل')+'</button></form>';
+  if(!cl&&!up&&names.length)h+='<p class="muted small" style="margin-top:14px">الحسابات على الجهاز ده:</p><div class="seg">'+names.map(k=>'<button type="button" class="btn ghost" data-act="auPick" data-k="'+esc(k)+'">'+esc(us[k].n||k)+'</button>').join('')+'</div>';
+  h+='<p class="muted small" style="margin-top:16px">'+(cl?'الحساب السحابي بيحفظ تقدمك على الإنترنت وتقدر تدخل بيه من أي جهاز. أول دخول محتاج نت، وبعدها يشتغل بدون نت ويتزامن لما النت يرجع.':'الحسابات دي بتفصل تقدم كل واحد على الجهاز ده بس، ومش بتنقل بين الأجهزة. الباسورد بيتحفظ متشفر، لكنه مش حماية قوية لو حد تاني معاه الجهاز وفاهم في المتصفحات. لو نسيت الباسورد مش هينفع تفتح الحساب، فاحفظ تقدمك في ملف من وقت للتاني من صفحة "المزيد".')+'</p>';
+  return h+'</section>';
+}
+function whoDraw(){const e=$('#sync');if(!e||!AUTH)return;e.textContent=ME?(ME.name+' · '+(ME.kind==='cloud'?(cloudMsg||'حساب سحابي'):'محفوظ على هذا الجهاز')):'محفوظ على هذا الجهاز';}
+let acct={msg:'',err:''};
+function acctBox(){
+  if(!AUTH||!ME)return '';
+  let h='<section class="card" id="acct"><h2>الحساب</h2><p><b>'+esc(ME.name)+'</b> · '+(ME.kind==='cloud'?'حساب سحابي بيتزامن بين الأجهزة'+(cloudMsg?' ('+esc(cloudMsg)+')':''):'حساب على الجهاز ده بس')+'</p>';
+  h+='<div class="row"><button type="button" class="btn ghost" data-act="logout">تسجيل خروج</button>'+(ME.kind==='cloud'?'<button type="button" class="btn ghost" data-act="cSync">زامن دلوقتي</button>':'')+'</div>';
+  if(acct.msg)h+='<p class="okt" role="status">'+esc(acct.msg)+'</p>';
+  if(acct.err)h+='<p class="bdt" role="alert">'+esc(acct.err)+'</p>';
+  if(ME.kind==='local'){
+    h+='<details><summary>تغيير الباسورد</summary><form id="pwF" class="auth" novalidate><label for="pwO">الباسورد الحالي</label><input id="pwO" type="password" autocomplete="current-password"><label for="pwN">الباسورد الجديد</label><input id="pwN" type="password" autocomplete="new-password"><label for="pwN2">اكتب الجديد تاني</label><input id="pwN2" type="password" autocomplete="new-password"><button class="btn" type="submit">غيّر الباسورد</button></form></details>';
+    h+='<details><summary>حذف الحساب من الجهاز ده</summary><div class="auth"><p class="muted small">ده بيمسح الحساب وكل تقدمه من الجهاز ده نهائيا. احفظ تقدمك في ملف الأول لو محتاجه.</p><label for="delP">اكتب الباسورد للتأكيد</label><input id="delP" type="password" autocomplete="current-password"><button type="button" class="btn danger" data-act="delAcc">احذف الحساب نهائيا</button></div></details>';
+  }
+  return h+'</section>';
+}
+async function localChangePw(old,n1,n2){
+  const k=ME.k.slice(2),us=users(),r=us[k];if(!r)return {err:'الحساب مش موجود.'};
+  if(!same(await pwHash(old,r.s,r.i||ITER),r.h))return {err:'الباسورد الحالي غلط.'};
+  if(n1.length<6)return {err:'الباسورد الجديد لازم يبقى 6 حروف أو أكتر.'};
+  if(n1!==n2)return {err:'الباسوردين الجداد مش زي بعض.'};
+  r.s=hex(rnd(16));r.i=ITER;r.h=await pwHash(n1,r.s,ITER);us[k]=r;lsSet(KEY+'.users',JSON.stringify(us));return {ok:true};
+}
+async function localDelete(p){
+  const k=ME.k.slice(2),us=users(),r=us[k];if(!r)return {err:'الحساب مش موجود.'};
+  if(!same(await pwHash(p,r.s,r.i||ITER),r.h))return {err:'الباسورد غلط، ما اتمسحش حاجة.'};
+  delete us[k];lsSet(KEY+'.users',JSON.stringify(us));[SK,SK+'.theme',SK+'.fs',KEY+'.me'].forEach(lsDel);return {ok:true};
+}
+function logout(){if(ME&&ME.kind==='cloud'){const t=cloudTok();if(t&&t.at&&CL)sb('/auth/v1/logout',{method:'POST'},t.at).catch(()=>{});lsDel(KEY+'.cloud');}lsDel(KEY+'.me');if(typeof location.reload==='function'){location.hash='#home';location.reload();}}
+
 let S={v:1,t:0,q:{},x:[]};
-try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);if(o&&o.q)S=o;}}catch(e){}
+try{const r=localStorage.getItem(SK);if(r){const o=JSON.parse(r);if(o&&o.q)S=o;}}catch(e){}
 let docRef=null,syncT=null,writing=false;
 function persist(){
   S.t=Date.now();
-  try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
+  try{localStorage.setItem(SK,JSON.stringify(S));}catch(e){}
+  cloudSoon();
   if(docRef){clearTimeout(syncT);syncT=setTimeout(pushRemote,1500);}
 }
 async function pushRemote(){
@@ -1404,7 +1560,7 @@ async function pushRemote(){
     const snap=await ref.get();
     if(snap.exists){
       const r=JSON.parse(JSON.stringify(snap.data()));
-      if(r&&r.q&&(r.t||0)>(S.t||0)){S=r;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}render();}
+      if(r&&r.q&&(r.t||0)>(S.t||0)){S=r;try{localStorage.setItem(SK,JSON.stringify(S));}catch(e){}render();}
     }
     docRef=ref;$('#sync').textContent='محفوظ على حسابك';
   }catch(e){}
@@ -1833,13 +1989,13 @@ const TOOLS=[['place','تحديد المستوى','اختبار قصير يقي�
 /* ---------- المزيد + نقل التقدم ---------- */
 let xfer={out:false,pend:null,err:'',msg:''},dlNS;
 if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{dlNS=d;},()=>{dlNS=null;});
-function fsGet(){try{return +(localStorage.getItem(KEY+'.fs')||0)||0;}catch(e){return 0;}}
+function fsGet(){try{return +(localStorage.getItem(SK+'.fs')||0)||0;}catch(e){return 0;}}
 function fsApply(n){const r=document.documentElement;r.classList.remove('fs1','fs2');if(n)r.classList.add('fs'+n);}
 function progSum(o){const q=o&&o.q?o.q:{};const ids=Object.keys(q).filter(k=>QBY[k]);return {ans:ids.length,ok:ids.filter(k=>q[k]&&q[k].l).length,les:o&&o.done?Object.keys(o.done).length:0,ex:o&&o.x?o.x.length:0,t:o&&o.t?o.t:0};}
 function progLine(p){return p.ans+' سؤال اتحل (صح '+p.ok+') · '+p.les+' درس متعلَّم عليه خلص · '+p.ex+' اختبار'+(p.t?' · آخر حفظ '+new Date(p.t).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'}):'');}
 function expJSON(){return JSON.stringify({app:'uaeTaxPlat',v:1,at:new Date().toISOString(),S:S});}
 function xferBox(){
-  let h='<section class="card xfer" id="xfer"><h2>نقل التقدم بين الأجهزة</h2><p class="muted">التقدم محفوظ على كل جهاز لوحده. علشان تكمل على الموبايل من نفس النقطة: احفظ التقدم في ملف هنا، وافتح الملف من التطبيق التاني.</p>';
+  let h='<section class="card xfer" id="xfer"><h2>نقل التقدم بين الأجهزة</h2><p class="muted">'+(ME?'ده تقدم حساب '+esc(ME.name)+' بس. ':'')+'التقدم محفوظ على كل جهاز لوحده. علشان تكمل على الموبايل من نفس النقطة: احفظ التقدم في ملف هنا، وافتح الملف من التطبيق التاني.</p>';
   h+='<p><b>على الجهاز ده:</b> '+esc(progLine(progSum(S)))+'</p>';
   h+='<div class="row"><button class="btn" data-act="xExp">حفظ التقدم في ملف</button><button class="btn ghost" data-act="xTxt">عرض التقدم كنص للنسخ</button></div>';
   if(xfer.msg)h+='<p class="small" role="status">'+esc(xfer.msg)+'</p>';
@@ -1862,7 +2018,7 @@ function xferDraw(){const b=$('#xfer');if(b)b.outerHTML=xferBox();}
 function vMore(){
   const w=wrongList().length,th=document.documentElement.dataset.theme||'none',fs=fsGet();
   const items=[['daily','مذاكرة اليوم','الجلسة المقترحة النهارده'],['review','الأخطاء','الأسئلة اللي غلطت فيها'+(w?'':'، مفيش أخطاء دلوقتي')],['progress','التقدم','مستواك في كل موديول']].concat(TOOLS);
-  let h='<section class="hero"><h1>كل الأقسام</h1></section><div class="hub">'+items.map(t=>'<button class="hubi" data-act="nav" data-k="'+t[0]+'"><b>'+t[1]+(t[0]==='review'&&w?'<span class="n">'+w+'</span>':'')+'</b><span>'+t[2]+'</span></button>').join('')+'</div>';
+  let h='<section class="hero"><h1>كل الأقسام</h1></section>'+acctBox()+'<div class="hub">'+items.map(t=>'<button class="hubi" data-act="nav" data-k="'+t[0]+'"><b>'+t[1]+(t[0]==='review'&&w?'<span class="n">'+w+'</span>':'')+'</b><span>'+t[2]+'</span></button>').join('')+'</div>';
   const pb=(a,k,l,on)=>'<button class="btn" data-act="'+a+'" data-k="'+k+'" aria-pressed="'+(on?'true':'false')+'">'+l+'</button>';
   h+='<section class="card"><h2>الشكل</h2><p class="muted small">الوضع</p><div class="seg">'+pb('setTheme','none','تلقائي',th==='none')+pb('setTheme','dark','داكن',th==='dark')+pb('setTheme','light','فاتح',th==='light')+'</div>';
   h+='<p class="muted small" style="margin-top:12px">حجم الخط</p><div class="seg">'+pb('fs','0','عادي',fs===0)+pb('fs','1','كبير',fs===1)+pb('fs','2','أكبر',fs===2)+'</div></section>';
@@ -1929,7 +2085,7 @@ const lvl=p=>p>=75?'متقدم':p>=40?'متوسط':'مبتدئ';
 function vPlace(){
   if(!place||!place.qs){
     let h='<section class="card"><h2>اختبار تحديد المستوى</h2><p>'+MODS.length*4+' سؤالاً، 4 من كل موديول، بدون وقت. الهدف أن نعرف من أين تبدأ، وليس أن تنجح. لو لا تعرف الإجابة اترك السؤال فارغاً بدلاً من التخمين، حتى تكون النتيجة صادقة.</p><button class="btn" data-act="plStart">ابدأ الاختبار</button></section>';
-    if(S.pl)h+=plResult(S.pl);
+    if(S.pl)h+=plResult(S.pl)+plReview(S.pl);
     return h;
   }
   let h='<section class="card"><h2>اختبار تحديد المستوى</h2><p class="muted">أجب عما تعرفه واترك الباقي. النتيجة تظهر بعد الضغط على الزر في آخر الصفحة.</p></section>';
@@ -1942,11 +2098,21 @@ function vPlace(){
 function plSubmit(){
   const r={},v=$('#view');
   MODS.forEach(m=>r[m.k]={n:0,c:0});
-  place.qs.forEach((q,i)=>{const a=readAns(v,'pl'+i);r[q.m].n++;if(a!==''&&checkAns(q,a))r[q.m].c++;});
-  const res={d:Date.now(),r:{}};let start=null;
+  const ans=[];
+  place.qs.forEach((q,i)=>{const a=readAns(v,'pl'+i);const ok=a!==''&&checkAns(q,a);r[q.m].n++;if(ok)r[q.m].c++;ans.push({id:q.id,v:a,ok:ok});});
+  const res={d:Date.now(),r:{},a:ans};let start=null;
   MODS.forEach(m=>{const x=r[m.k];const p=x.n?Math.round(x.c/x.n*100):0;res.r[m.k]=p;if(start===null&&p<75)start=m.k;});
   res.start=start||'F';
   S.pl=res;persist();place=null;render();window.scrollTo(0,0);
+}
+function plReview(pl){
+  if(!pl.a)return '<section class="card"><h2>مراجعة إجاباتك</h2><p class="muted">النتيجة دي اتسجلت قبل ما نضيف مراجعة الإجابات. أعد الاختبار علشان تشوف كل سؤال غلطت فيه وتفسيره.</p><button class="btn ghost" data-act="plStart">أعد الاختبار</button></section>';
+  const all=pl.a.filter(x=>QBY[x.id]),ok=all.filter(x=>x.ok).length,sk=all.filter(x=>!x.ok&&x.v==='').length,wr=all.length-ok-sk,bad=all.filter(x=>!x.ok);
+  let h='<section class="card" id="plrev"><h2>مراجعة إجاباتك</h2><p><b>'+ok+'</b> صح · <b>'+wr+'</b> غلط · <b>'+sk+'</b> ما جاوبتش، من '+all.length+' سؤال.</p>';
+  if(!bad.length)return h+'<p class="okt">جاوبت كل الأسئلة صح.</p></section>';
+  h+='<p class="muted">تحت كل سؤال غلطت فيه أو سبته: إجابتك، والإجابة الصحيحة، والتفسير والمرجع.</p><div class="row"><button class="btn" data-act="plPrac">تدرب على الأسئلة دي تاني ('+bad.length+')</button></div></section><div class="list">';
+  bad.forEach(x=>{const q=QBY[x.id],i=pl.a.indexOf(x);h+='<article class="card rv"><p class="eyebrow">سؤال '+(i+1)+' · '+q.m+(x.v===''?' · ما جاوبتش':' · إجابة غلط')+'</p><p class="qtext">'+esc(q.q)+'</p>'+(x.v===''?'<p class="muted small">سبت السؤال ده من غير إجابة.</p>':'')+explain(q,false,x.v)+(q.t&&LBY[q.t]?'<div class="row"><button class="btn ghost" data-act="lesson" data-k="'+q.t+'">افتح الدرس '+q.t+' · '+esc(LBY[q.t].t)+'</button></div>':'')+'</article>';});
+  return h+'</div>';
 }
 function plResult(pl){
   const tot=Math.round(MODS.reduce((a,m)=>a+(pl.r[m.k]||0),0)/MODS.length);
@@ -2092,6 +2258,8 @@ function tick(){
 
 /* ---------- render & events ---------- */
 function render(){
+  if(AUTH&&!ME){document.body.classList.add('locked');clearInterval(timer);$('#view').innerHTML=vAuth();return;}
+  document.body.classList.remove('locked');
   const r=(location.hash||'#home').slice(1);
   route=['home','learn','practice','exam','review','progress','place','gloss','updates','cards','plan','search','daily','cases','calc','tools','notes','more'].includes(r)?r:'home';
   const v=$('#view');
@@ -2116,7 +2284,16 @@ document.addEventListener('input',ev=>{if(ev.target.id==='sq'){sq=ev.target.valu
 document.addEventListener('change',ev=>{const t=ev.target;if(t.dataset&&t.dataset.cf!==undefined){const box=t.closest('[data-calcbox]');if(box)box.querySelector('.cout').innerHTML=calcOut(box.dataset.calcbox,calcVals(box));}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset&&ev.target.dataset.num==='pq'){ev.preventDefault();act('pracCheck');}});
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;act(b.dataset.act,b.dataset.k);});
+document.addEventListener('submit',ev=>{const f=ev.target;if(f.id==='authF'){ev.preventDefault();doAuth();}else if(f.id==='pwF'){ev.preventDefault();act('pwChg');}});
 function act(a,k){
+  if(a==='auMode'){au.mode=k==='up'?'up':'in';au.err='';au.info='';render();return;}
+  if(a==='auCloud'){au.cloud=k==='1';au.err='';au.info='';render();return;}
+  if(a==='auPick'){au.mode='in';au.err='';au.info='';const n=(users()[k]||{}).n||k;render();const u=$('#auU');if(u)u.value=n;const pw=$('#auP');if(pw)pw.focus();return;}
+  if(a==='logout'){logout();return;}
+  if(a==='cSync'){cloudMsg='بيزامن…';render();cloudSync(true).then(()=>{if(route==='more')render();});return;}
+  if(a==='pwChg'){const g=id=>{const e=$(id);return e?e.value:'';};localChangePw(g('#pwO'),g('#pwN'),g('#pwN2')).then(r=>{acct.err=r.err||'';acct.msg=r.ok?'اتغير الباسورد.':'';render();});return;}
+  if(a==='delAcc'){const e=$('#delP');localDelete(e?e.value:'').then(r=>{if(r.err){acct.err=r.err;acct.msg='';render();return;}if(typeof location.reload==='function'){location.hash='#home';location.reload();}});return;}
+  if(a==='plPrac'){const ws=((S.pl&&S.pl.a)||[]).filter(x=>!x.ok&&QBY[x.id]).map(x=>QBY[x.id]);if(ws.length)startPrac(ws,'أخطاء اختبار تحديد المستوى');return;}
   if(a==='cStart'){cardsStart(k);render();window.scrollTo(0,0);return;}
   if(a==='cShow'){cs.show=true;render();return;}
   if(a==='cOk'||a==='cNo'){cardsAnswer(a==='cOk');render();return;}
@@ -2155,8 +2332,8 @@ function act(a,k){
   if(a==='eSubmit'){submitExam();return;}
   if(a==='resetAsk'){$('#rst').innerHTML='<p>متأكد؟ لا يمكن التراجع.</p><button class="btn danger" data-act="reset">نعم، امسح</button><button class="btn ghost" data-act="nav" data-k="progress">إلغاء</button>';return;}
   if(a==='reset'){S={v:1,t:0,q:{},x:[]};persist();render();return;}
-  if(a==='setTheme'){const nx=['none','dark','light'].includes(k)?k:'none';document.documentElement.dataset.theme=nx;try{localStorage.setItem(KEY+'.theme',nx);}catch(e){}render();return;}
-  if(a==='fs'){const n=Math.max(0,Math.min(2,+k||0));fsApply(n);try{localStorage.setItem(KEY+'.fs',String(n));}catch(e){}render();return;}
+  if(a==='setTheme'){const nx=['none','dark','light'].includes(k)?k:'none';document.documentElement.dataset.theme=nx;try{localStorage.setItem(SK+'.theme',nx);}catch(e){}render();return;}
+  if(a==='fs'){const n=Math.max(0,Math.min(2,+k||0));fsApply(n);try{localStorage.setItem(SK+'.fs',String(n));}catch(e){}render();return;}
   if(a==='xTxt'){xfer.out=!xfer.out;xferDraw();return;}
   if(a==='xExp'){xfer.out=true;const fn='tax-agent-progress-'+new Date().toISOString().slice(0,10)+'.json',data=expJSON();xfer.msg='';
     if(window.claude&&window.claude.use){const go=d=>{if(!d){xfer.msg='حفظ الملفات مش متاح هنا، انسخ النص اللي تحت بدل كده.';xferDraw();return;}d.save({filename:fn,data:data}).then(()=>{xfer.msg='اتحفظ الملف.';xferDraw();},e=>{const c=e&&e.code;xfer.msg=c==='declined'?'الحفظ اتلغى.':c==='rate_limited'?'استنى ثواني وجرب تاني.':'ما قدرتش أحفظ الملف هنا، انسخ النص اللي تحت بدل كده.';xferDraw();});};if(dlNS!==undefined)go(dlNS);else window.claude.use('downloads').then(go,()=>go(null));xferDraw();return;}
@@ -2165,17 +2342,19 @@ function act(a,k){
   if(a==='xPaste'){const t=$('#impTxt');xferParse(t?t.value:'');xferDraw();return;}
   if(a==='xNo'){xfer.pend=null;xfer.err='';xferDraw();return;}
   if(a==='xOk'){if(!xfer.pend)return;S=xfer.pend;xfer.pend=null;xfer.err='';persist();render();const b=$('#xfer');if(b){b.insertAdjacentHTML('afterbegin','<p class="okt" role="status">تم استرجاع التقدم.</p>');}return;}
-  if(a==='theme'){const r=document.documentElement;const cur=r.dataset.theme||'none';const nx=cur==='none'?'dark':cur==='dark'?'light':'none';r.dataset.theme=nx;try{localStorage.setItem(KEY+'.theme',nx);}catch(e){}if(route==='more')render();return;}
+  if(a==='theme'){const r=document.documentElement;const cur=r.dataset.theme||'none';const nx=cur==='none'?'dark':cur==='dark'?'light':'none';r.dataset.theme=nx;try{localStorage.setItem(SK+'.theme',nx);}catch(e){}if(route==='more')render();return;}
 }
-try{const th=localStorage.getItem(KEY+'.theme');if(th)document.documentElement.dataset.theme=th;}catch(e){}
+try{const th=localStorage.getItem(SK+'.theme')||(ME?null:localStorage.getItem(KEY+'.theme'));if(th)document.documentElement.dataset.theme=th;}catch(e){}
 fsApply(fsGet());
 function netDraw(){const n=$('#net');if(n)n.textContent=navigator.onLine===false?'بدون إنترنت، كل حاجة شغالة والتقدم محفوظ على الجهاز':'';}
-window.addEventListener('online',netDraw);window.addEventListener('offline',netDraw);netDraw();
+window.addEventListener('online',()=>{netDraw();cloudSync(false);});window.addEventListener('offline',netDraw);netDraw();
 document.addEventListener('change',ev=>{const t=ev.target;if(t.id!=='impFile'||!t.files||!t.files[0])return;const f=t.files[0];if(f.size>5e6){xfer.err='الملف كبير بزيادة، ده مش ملف تقدم.';xferDraw();return;}const fr=new FileReader();fr.onload=()=>{xferParse(fr.result);xferDraw();};fr.onerror=()=>{xfer.err='ما قدرتش أقرا الملف.';xferDraw();};fr.readAsText(f);});
 let swX=null,swY=0;
 document.addEventListener('touchstart',ev=>{if(route!=='cards'||!ev.target.closest('.fc')||ev.target.closest('button')){swX=null;return;}swX=ev.touches[0].clientX;swY=ev.touches[0].clientY;},{passive:true});
 document.addEventListener('touchend',ev=>{if(swX===null||!cs)return;const t=ev.changedTouches[0],dx=t.clientX-swX,dy=t.clientY-swY;swX=null;if(Math.abs(dx)<60||Math.abs(dy)>50)return;if(!cs.show)act('cShow');else act(dx>0?'cOk':'cNo');},{passive:true});
 render();
+whoDraw();
+if(ME&&ME.kind==='cloud')cloudSync(true);
 
 }
 </script>
